@@ -14,6 +14,7 @@ import {
 import { createKitsRouter } from "./kits/routes.js";
 import type { RegenerateDeps } from "./kits/regenerate.js";
 import { attachSession } from "./middleware/auth.js";
+import { createCorsMiddleware } from "./middleware/cors.js";
 import { createHealthRouter } from "./routes/health.js";
 
 export type CreateAppOptions = {
@@ -26,6 +27,13 @@ export type CreateAppOptions = {
   workerConcurrency?: number;
   /** Injected regenerate helpers (tests). */
   regenerateDeps?: RegenerateDeps;
+  /**
+   * When provided, every route except `GET /health` returns 503 until this
+   * reports the database is usable. Health stays up either way.
+   */
+  dbReady?: () => boolean;
+  /** Environment used for CORS. Defaults to `process.env`. */
+  env?: NodeJS.ProcessEnv;
 };
 
 export function createApp(options: CreateAppOptions = {}): {
@@ -43,7 +51,12 @@ export function createApp(options: CreateAppOptions = {}): {
   const app = express();
 
   app.disable("x-powered-by");
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+    }),
+  );
+  app.use(createCorsMiddleware(options.env));
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
 
@@ -54,6 +67,7 @@ export function createApp(options: CreateAppOptions = {}): {
         max: 300,
         standardHeaders: true,
         legacyHeaders: false,
+        skip: (req) => req.path === "/health" || req.method === "OPTIONS",
         handler: (_req, res) => {
           sendError(res, 429, "RATE_LIMITED", "Too many requests. Try again later.");
         },
@@ -61,8 +75,24 @@ export function createApp(options: CreateAppOptions = {}): {
     );
   }
 
-  app.use(attachSession(userStore));
   app.use(createHealthRouter());
+
+  if (options.dbReady) {
+    const dbReady = options.dbReady;
+    app.use((req, res, next) => {
+      if (req.path === "/health") {
+        next();
+        return;
+      }
+      if (!dbReady()) {
+        sendError(res, 503, "UNAVAILABLE", "Database is not connected.");
+        return;
+      }
+      next();
+    });
+  }
+
+  app.use(attachSession(userStore));
   app.use("/auth", createAuthRouter(userStore));
   app.use("/kits", createKitsRouter(worker, options.regenerateDeps));
   app.use("/jobs", createJobsRouter(worker));
