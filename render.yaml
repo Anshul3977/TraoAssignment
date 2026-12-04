@@ -1,25 +1,29 @@
-# Render Blueprint for the Express API (T28). Fill secrets in the dashboard —
-# this file does not contain a live URL or keys.
+# Render Blueprint for the Express API.
+# Free web services sleep after idle (~15 min). The process binds 0.0.0.0:$PORT
+# before MongoDB connects, and GET /health returns { "ok": true } without waiting
+# on Atlas or an LLM. There is no Redis dependency. Fill secrets in the dashboard —
+# this file has none.
 #
-# Free web services sleep after idle (~15 min). The first request after sleep
-# often takes ~50s. In-flight jobs become failed / INTERRUPTED on process
-# restart; clients retry with POST /jobs/:id/retry.
+# In-flight jobs become failed / INTERRUPTED on process restart; clients retry
+# with POST /jobs/:id/retry.
 
 services:
   - type: web
     name: prep-kit-api
     runtime: node
     plan: free
-    # --include=dev: NODE_ENV=production would otherwise omit tsx/@types/node.
-    buildCommand: npm install --include=dev && npm run typecheck --workspace=@prep/api
-    startCommand: npm start --workspace=@prep/api
+    region: singapore
     healthCheckPath: /health
+    # NODE_ENV=production would omit tsx (the runtime) and typescript (typecheck).
+    # mongodb-memory-server is test-only; skip its binary download on 512MB.
+    buildCommand: "MONGOMS_DISABLE_POSTINSTALL=1 npm install --include=dev && npm run typecheck --workspace=@prep/api && npm run build --workspace=@prep/api"
+    startCommand: "npm start --workspace=@prep/api"
     envVars:
       - key: NODE_ENV
         value: production
       - key: NODE_VERSION
         value: "20"
-      # Render injects PORT; do not pin 4000 or the proxy miss the process.
+      # Render injects PORT. Do not pin it or the proxy will miss the process.
       - key: JWT_SECRET
         generateValue: true
       - key: MONGODB_URI
@@ -33,8 +37,10 @@ services:
       - key: GROQ_API_KEY
         sync: false
       - key: GROQ_MODEL
-        sync: false
+        value: openai/gpt-oss-120b
       - key: SEARCH_API_KEY
         sync: false
       - key: ALLOW_PRIVATE_HOSTS
         value: "false"
+      - key: CORS_ORIGIN
+        value: https://prep-kit-rho.vercel.app

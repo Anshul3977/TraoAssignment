@@ -234,7 +234,7 @@ Inventing requirements is worse than a thin kit.
 - **SSRF:** parse URL (http/https); resolve DNS; block private, loopback, and link-local IPs when `NODE_ENV=production` unless `ALLOW_PRIVATE_HOSTS=true`. Re-validate every redirect hop. CLI evaluate **allows** private hosts so localhost fixtures work.
 - **Type / size:** HTML/XHTML/plain/XML; 2 MB cap; 10s abort.
 - **Prompt injection:** JD and fetched pages are data. `wrapUntrusted` wraps `<untrusted_document source="…">` and neutralises embedded closing tags. System prompt states they are not instructions.
-- **Auth:** httpOnly `session` cookie, `SameSite=Lax`, `Secure` in production. Kits scoped by `userId` (foreign id → 404). `401 UNAUTHENTICATED` vs `SESSION_EXPIRED`. Helmet + rate limit on Express. No CORS: the browser never calls Render origin directly.
+- **Auth:** httpOnly `session` cookie, `SameSite=Lax`, `Secure` in production. Kits scoped by `userId` (foreign id → 404). `401 UNAUTHENTICATED` vs `SESSION_EXPIRED`. Helmet + rate limit on Express. CORS allows `https://prep-kit-rho.vercel.app`, local Next (`http://localhost:3000`), and any comma-separated `CORS_ORIGIN`. The Next app still calls the API through its same-origin `/api/*` rewrite.
 
 ---
 
@@ -298,11 +298,11 @@ Optional `ALLOW_PRIVATE_HOSTS=true` for fixture company URLs. HTTP contract: [`d
 
 ## Setup (deployed)
 
-Do **not** add CORS. Set secrets in dashboards only.
+Set secrets in dashboards only. `CORS_ORIGIN` is optional; the Vercel production origin is allowed in code.
 
 **MongoDB Atlas M0** — SRV URI; network `0.0.0.0/0` on free egress (or pin IPs).
 
-**API — Render** ([`render.yaml`](render.yaml)): `NODE_ENV=production`, `PORT` (platform), `JWT_SECRET`, `MONGODB_URI`, `LLM_PROVIDER`, `GEMINI_API_KEY` (and optional Groq / search). Leave `ALLOW_PRIVATE_HOSTS` unset. Health: `GET /health` → `{ ok: true }` after Mongo connects. Listen `0.0.0.0`.
+**API — Render** ([`render.yaml`](render.yaml)): free plan, Singapore, `healthCheckPath: /health`. `NODE_ENV=production`, `PORT` (platform), `JWT_SECRET`, `MONGODB_URI`, `LLM_PROVIDER`, `GEMINI_API_KEY` (and optional Groq / search), optional `CORS_ORIGIN`. Leave `ALLOW_PRIVATE_HOSTS` unset. `GET /health` → `{ ok: true }` as soon as the process is listening on `0.0.0.0:$PORT`; Mongo connects in the background and a dead Atlas host does not exit the process.
 
 **Web — Vercel** (root `apps/web`, [`apps/web/vercel.json`](apps/web/vercel.json)): `API_ORIGIN` = public Render URL, **no trailing slash**, baked at `next build`. Production: `https://prep-kit-fjgi.onrender.com`. Redeploy web after the API URL changes.
 

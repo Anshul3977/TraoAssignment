@@ -41,13 +41,25 @@ Clients must send cookies (`credentials: 'include'` / same-origin fetch). Do not
 
 ### `GET /health`
 
-Public. Liveness check.
+Public. Liveness check. Does not call MongoDB or an LLM, and returns as soon as the process is accepting connections.
 
 **Response `200`**
 
 ```json
 { "ok": true }
 ```
+
+While MongoDB is disconnected, other routes return `503` `UNAVAILABLE`.
+
+### CORS
+
+Browser requests from these origins receive `Access-Control-Allow-Origin` (that exact origin) and `Access-Control-Allow-Credentials: true`:
+
+- `https://prep-kit-rho.vercel.app`
+- `http://localhost:3000` and `http://127.0.0.1:3000`
+- each origin listed in the comma-separated `CORS_ORIGIN` environment variable
+
+Other origins are not reflected. Requests with no `Origin` (Render health checks, server-side fetches) are unchanged. The session cookie stays `SameSite=Lax`; the Next.js app sends it through the same-origin `/api/*` rewrite.
 
 ---
 
